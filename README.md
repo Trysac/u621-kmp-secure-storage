@@ -31,11 +31,16 @@ fun main() {
 On the JVM with files and a PKCS12 key store. The first `rotateKey()` creates the first key, because a lost key store is never replaced silently:
 
 ```kotlin
-val keys = Pkcs12KeyProvider(Path.of("keys.p12"), "changeit".toCharArray())
-val storage = SecureStorage(FileBackend(Path.of("secrets")), keys)
-storage.rotateKey()
-storage.put("token", "abc".toByteArray())
-storage.rotateKey() // new key; old records are written again, old keys stay
+import io.github.trysac.kmp_secure_storage.*
+import java.nio.file.Path
+
+fun main() {
+    val keys = Pkcs12KeyProvider(Path.of("keys.p12"), "changeit".toCharArray())
+    val storage = SecureStorage(FileBackend(Path.of("secrets")), keys)
+    storage.rotateKey()
+    storage.put("token", "abc".toByteArray())
+    storage.rotateKey() // new key; old records are written again, old keys stay
+}
 ```
 
 Both examples are run by `ReadmeExampleTest`.
