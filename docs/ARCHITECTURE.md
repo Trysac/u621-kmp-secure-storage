@@ -1,30 +1,16 @@
 # Architecture
 
-## Purpose
+`SecureStorage` is the facade. It talks to two ports and owns the record format.
 
-`io.github.trysac:kmp-secure-storage` is a small, dependency-free Kotlin library: Stores small secrets encrypted with AES-GCM behind one interface, with keys that come from a replaceable platform key provider
-
-## Shape
-
-```text
-caller code --> package io.github.trysac.kmp_secure_storage (src/main/kotlin)
-                    |
-                    +-- objects and top-level functions that are pure; no I/O, no global mutable state
-                    +-- internal or private helpers (optional)
-```
-
-- **Public API**: every public declaration of the package. `internal` and `private` declarations
-  may change without a major version.
-- **Errors**: invalid input throws an `IllegalArgumentException` subclass of the library (such as
-  `BlankInputException`) documented with `@throws`. The library never prints or exits.
-- **Side effects**: none. If a feature needs I/O, accept an `InputStream`, a `Reader` or a small
-  interface instead of opening resources, and record the choice in an ADR.
-
-## Quality contract
-
-`scripts/Check.java` is the single definition of the gates; `fabrica.json` tells the factory and CI
-how to run it. See [TESTING.md](TESTING.md).
+- `StorageBackend` persists opaque records by name (`FileBackend`, `InMemoryBackend`).
+- `KeyProvider` supplies AES keys by id (`Pkcs12KeyProvider`, `InMemoryKeyProvider`). A platform keystore adapter would implement it.
+- `RecordCodec` (internal) builds and parses records: `0x01 | idLen | id | nonce(12) | ciphertext | tag(16)`. The header bytes and the name are the GCM associated data.
+- `FileBackend` writes each record to a temporary file, syncs it and renames it over the target, so a failed write never damages the previous record.
 
 ## Decisions
 
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+- Records are replaced atomically, and key rotation never deletes old keys. Together they make a stopped rotation safe.
+- Every changed byte must be an error. `UnsupportedFormatException` extends `TamperedException`, so a changed format byte also counts as tampering.
+- A record that names an unknown key id throws `KeyUnavailableException` only when the provider holds no key at all, and `TamperedException` otherwise, because a changed id byte cannot be told from a lost old key.
+- Stores reject writes beyond their entry limit instead of evicting, because dropping a secret silently is worse than a failed write.
+- Errors: one base class `StorageException` with a stable `code`; messages are constants and never contain input.

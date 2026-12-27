@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Add `SecureStorage`: AES-GCM records with name-bound authentication, safe key rotation, `FileBackend`, `InMemoryBackend`, `Pkcs12KeyProvider`, `InMemoryKeyProvider` and typed errors (JVM only).
 - Initial project structure from the factory utility template.
