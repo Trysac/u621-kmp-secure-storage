@@ -1,26 +1,21 @@
-# Security notes
+# Security
 
 ## Threat model
 
-`io.github.trysac:kmp-secure-storage` is a pure library without I/O. The main risks are:
+Defended against: reading secrets from a copied data directory or preferences without the key; changing, truncating or swapping records. Every byte of a record and the record name are authenticated with AES-256-GCM, using a fresh random 12 byte nonce per write.
 
-- **Supply chain**: a compromised dependency, Gradle plugin or CI action. Mitigation: standard
-  library only, every plugin and dependency pinned to an exact version in `build.gradle.kts`,
-  every resolved configuration locked in `gradle.lockfile`, the Gradle distribution pinned by its
-  SHA-256, OSV-Scanner over the locked library dependencies and over the whole lockfile in the
-  gates, Dependabot weekly updates, actions pinned by commit SHA, minimal workflow permissions.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: command injection, unsafe deserialization, disabled TLS verification.
-  Mitigation: detekt and the Kotlin compiler with warnings as errors, and the factory's Semgrep
-  rules (`.semgrep/factory-rules.yml`, `nosemgrep` ignored); fix the code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and throw
-  explicit, documented exceptions; never deserialize untrusted bytes with `ObjectInputStream`;
-  never start a shell with untrusted data.
+Not defended against:
 
-## Publishing
+- an attacker who can read the PKCS12 key file and its password;
+- a compromised process that can use the keys;
+- rollback of a record to an older valid value for the same name;
+- visibility of names, sizes and the number of records (`FileBackend` file names are the hex of the name);
+- loss of the key file, which makes the records unreadable.
 
-Releases are git tags; publishing to Maven Central needs a namespace account and a signing key,
-which are never stored in the repository.
+## Rules
 
-To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+- No own cryptography: JCE `AES/GCM/NoPadding` only.
+- Inputs are limited: names 1 to 100 UTF-8 bytes, values 65536 bytes, records 65821 bytes, entry and key counts capped.
+- Messages of exceptions and `toString()` never include values, keys or passwords.
+- The PKCS12 password is copied into the provider; the caller should wipe its own array. The key file is written with owner-only permissions where the file system supports POSIX attributes; otherwise default permissions apply, so restrict the directory.
+- Android Keystore and iOS Keychain adapters are not included and not tested here.
